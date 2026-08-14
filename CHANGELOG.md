@@ -26,6 +26,11 @@ to drop entries.
 
 Bump `package.json`'s `version` to match the top entry when you add one.
 
+## 1.5.0
+
+- New: heat stress reading.
+- Sun-corrected, shows its band.
+
 ## 1.4.0
 
 - New: Clock size setting.

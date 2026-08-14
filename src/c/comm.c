@@ -188,6 +188,22 @@ static void prv_inbox_received(DictionaryIterator *iter, void *context) {
     d->wind_units = (wu < 0 || wu > WIND_UNITS_MS) ? WIND_UNITS_MPH
                                                    : (uint8_t)wu;
   }
+  // WBGT arrives as tenths of degC, or -32768 when the phone could not compute
+  // it (a missing irradiance field — see wbgt.js). The key is sent on EVERY
+  // payload precisely so a previously-good reading cannot persist as though it
+  // were current: an absent key keeps the old value, and for a safety reading
+  // that is the wrong default. Clearing the flag on the sentinel is what makes
+  // "refuse to draw" hold across a partial API response.
+  if ((t = dict_find(iter, MESSAGE_KEY_Wbgt))) {
+    int32_t v = t->value->int32;
+    if (v == -32768 || v < -500 || v > 800) {
+      d->wbgt_valid = 0;
+      d->wbgt_c10 = 0;
+    } else {
+      d->wbgt_c10 = (int16_t)v;
+      d->wbgt_valid = 1;
+    }
+  }
   if ((t = dict_find(iter, MESSAGE_KEY_LastUpdated))) {
     // PKJS sends the fetch's unix-second timestamp; anything < 100000 is a
     // sentinel echo, not a real time — use the device clock instead.

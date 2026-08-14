@@ -5,6 +5,7 @@
 
 var Clay = require('@rebble/clay');
 var clayConfig = require('./config');
+var wbgt = require('./wbgt');
 // Phase 8: live resting-face schematic in the phone settings. The customFn
 // (face_preview) wires change listeners; the faceSchematic component draws it.
 // Must be registered before generateUrl().
@@ -260,7 +261,8 @@ function capturePayload() {
     Sunrise: '6:14 AM', Sunset: '7:45 PM',
     LocationName: 'San Francisco',
     RainAlertMinutes: -1,
-    LastUpdated: Math.floor(Date.now() / 1000)
+    LastUpdated: Math.floor(Date.now() / 1000),
+    Wbgt: 297   // 29.7 degC / 85.5 F — mid "CAUTION" band, so the pill shows
   };
   var temps = [74, 78, 81, 83, 80, 76];
   var conds = [1, 1, 2, 3, 3, 2];
@@ -308,9 +310,14 @@ function fetchWeather(lat, lon) {
   // `precipitation` stays in the hourly request: RainAlertMinutes is driven
   // by measurable amount (matching the app), even though per-hour amounts
   // aren't sent to the face.
+  // surface_pressure + the three irradiance fields are WBGT inputs only
+  // (see wbgt.js). shortwave_radiation is the global horizontal flux,
+  // direct_radiation the beam on the horizontal, and the two together with
+  // direct_normal_irradiance give the solar geometry the model needs without
+  // an ephemeris.
   var fc = 'https://api.open-meteo.com/v1/forecast' +
     '?latitude=' + lat + '&longitude=' + lon +
-    '&current=temperature_2m,apparent_temperature,relative_humidity_2m,dew_point_2m,weather_code,wind_speed_10m,wind_direction_10m,uv_index' +
+    '&current=temperature_2m,apparent_temperature,relative_humidity_2m,dew_point_2m,weather_code,wind_speed_10m,wind_direction_10m,uv_index,surface_pressure,shortwave_radiation,direct_radiation,direct_normal_irradiance' +
     '&hourly=temperature_2m,weather_code,precipitation_probability,precipitation' +
     '&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,uv_index_max' +
     '&temperature_unit=' + tempUnit +
@@ -438,6 +445,35 @@ function fetchWeather(lat, lon) {
         msg.MoonIllum = moon.illum;
         msg.MoonName1 = moon.name1;
         msg.MoonName2 = moon.name2;
+
+        // WBGT — solar-corrected heat-stress estimate, tenths of degC.
+        // The model needs wind in m/s, but the request asked for the user's
+        // unit, so convert back rather than issuing a second fetch.
+        var wndMs = cur.wind_speed_10m;
+        if (windUnit === 'mph') { wndMs = wndMs * 0.44704; }
+        else if (windUnit === 'kmh') { wndMs = wndMs / 3.6; }
+        // Always in degC regardless of the display unit: the band table is
+        // authored once, in degC, and the watch converts for display.
+        var wbgtTempC = cur.temperature_2m;
+        if (units !== 'metric') { wbgtTempC = (wbgtTempC - 32) * 5 / 9; }
+        var wbgtC = wbgt.computeWbgtC({
+          tempC: wbgtTempC,
+          rh: cur.relative_humidity_2m,
+          pressureHpa: cur.surface_pressure,
+          windMs10m: wndMs,
+          ghi: cur.shortwave_radiation,
+          dni: cur.direct_normal_irradiance,
+          beamHoriz: cur.direct_radiation,
+          date: new Date()
+        });
+        // WBGT_INVALID: the watch draws nothing rather than falling back to a
+        // shade estimate, which would under-read by a full activity band. The
+        // key is always sent so a previously-good value can never persist as
+        // though it were current.
+        msg.Wbgt = wbgtC === null ? -32768 : Math.round(wbgtC * 10);
+        if (wbgtC === null) {
+          console.log('wbgt: unavailable (missing radiation input)');
+        }
       } catch (e) {
         console.log('parse err: ' + e.message);
         fetchDone();
