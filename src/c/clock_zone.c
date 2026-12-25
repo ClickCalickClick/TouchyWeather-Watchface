@@ -204,10 +204,12 @@ static bool prv_battery_low(BatteryChargeState bat) {
 }
 
 // Whether a slot has something to report. Steps and battery read the watch
-// itself; everything else is weather and needs a reading.
+// itself; everything else is weather and needs a reading. Air quality comes
+// from its own request, so it can be missing while the rest is fine.
 static bool prv_slot_has_data(ComplicationSlot which) {
-  return which == COMPLICATION_STEPS || which == COMPLICATION_BATTERY ||
-         weather_data_has_reading();
+  if (which == COMPLICATION_STEPS || which == COMPLICATION_BATTERY) return true;
+  if (!weather_data_has_reading()) return false;
+  return which != COMPLICATION_AQI || weather_data_get()->aqi >= 0;
 }
 
 // WBGT in the user's display unit. Stored in tenths of degC so the band table

@@ -208,39 +208,6 @@ function trackPing(lat, lon) {
   }
 }
 
-// Best-effort reverse geocode (BigDataCloud, keyless), cached by ~1.1km
-// cell for 24h. Always calls `done` with a string; never blocks weather.
-var GEO_TTL_MS = 24 * 60 * 60 * 1000;
-
-function reverseGeocode(lat, lon, done) {
-  var cellKey = lat.toFixed(2) + ',' + lon.toFixed(2);
-  var cachedName = localStorage.getItem('lastLocationName') || '';
-  var cachedAt = parseInt(localStorage.getItem('geoCacheAt') || '0', 10);
-  if (cachedName && cachedAt > 0 &&
-      localStorage.getItem('geoCacheCoords') === cellKey &&
-      Date.now() - cachedAt < GEO_TTL_MS) {
-    done(cachedName);
-    return;
-  }
-  var url = 'https://api.bigdatacloud.net/data/reverse-geocode-client' +
-            '?latitude=' + lat + '&longitude=' + lon + '&localityLanguage=en';
-  xhr(url, function(err, data) {
-    if (err || !data) {
-      done(localStorage.getItem('lastLocationName') || '');
-      return;
-    }
-    var name = data.city || data.locality || data.principalSubdivision || '';
-    if (name) {
-      localStorage.setItem('lastLocationName', name);
-      localStorage.setItem('geoCacheCoords', cellKey);
-      localStorage.setItem('geoCacheAt', String(Date.now()));
-    } else {
-      name = localStorage.getItem('lastLocationName') || '';
-    }
-    done(name);
-  });
-}
-
 // ---------------------------------------------------------------------------
 // STORE-CAPTURE MODE — must be false in any shipped build.
 //
@@ -259,7 +226,6 @@ function capturePayload() {
     Wind: 12, WindDir: 'NW', Humidity: 58, DewPoint: 55,
     UV: 7, UVMax: 9, AQI: 42,
     Sunrise: '6:14 AM', Sunset: '7:45 PM',
-    LocationName: 'San Francisco',
     RainAlertMinutes: -1,
     LastUpdated: Math.floor(Date.now() / 1000),
     Wbgt: 297   // 29.7 degC / 85.5 F — mid "CAUTION" band, so the pill shows
@@ -328,12 +294,10 @@ function fetchWeather(lat, lon) {
     '?latitude=' + lat + '&longitude=' + lon +
     '&current=us_aqi&timezone=auto';
 
-  reverseGeocode(lat, lon, function(locName) {
   xhr(fc, function(err, data) {
     if (err) { console.log('forecast err: ' + err.message); fetchDone(); return; }
     xhr(aq, function(_e2, aqd) {
       var msg = {};
-      msg.LocationName = (locName || '').substring(0, 31);
       try {
         var cur = data.current || {};
         var daily = data.daily || {};
@@ -364,9 +328,11 @@ function fetchWeather(lat, lon) {
         if (dailyMax !== null) {
           msg.UVMax = Math.round(dailyMax);
         }
-        if (aqd && aqd.current) {
-          msg.AQI = Math.round(aqd.current.us_aqi || 0);
-        }
+        // -1 = unknown: the request failed, was refused (it is an optional
+        // permission) or had no value. Always sent, so an old reading can't
+        // linger as current; never 0, which the face would call "GOOD".
+        var aqi = aqd && aqd.current && aqd.current.us_aqi;
+        msg.AQI = typeof aqi === 'number' ? Math.round(aqi) : -1;
         msg.Units = units === 'metric' ? 1 : 0;
         // Already resolved — never 'auto'. Sent alongside Units so the face's
         // absent-key fallback (comm.c) and this value can never disagree about
@@ -492,7 +458,6 @@ function fetchWeather(lat, lon) {
         }
       );
     });
-  });
   });
 }
 

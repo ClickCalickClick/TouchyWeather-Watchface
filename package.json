@@ -38,12 +38,6 @@
       },
       {
         "name": "Internet",
-        "parameters": { "domains": ["api.bigdatacloud.net"] },
-        "reason": "To show the name of your town",
-        "required": false
-      },
-      {
-        "name": "Internet",
         "parameters": { "domains": ["touchyweather-radar-proxy.vercel.app"] },
         "reason": "For anonymous usage counts",
         "required": false
