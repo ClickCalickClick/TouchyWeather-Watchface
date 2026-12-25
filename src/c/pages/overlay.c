@@ -43,8 +43,12 @@ void overlay_draw(GContext *ctx, GRect bounds) {
            d->uv, uv_label(d->uv));
   cells[3].color = theme_accent_orange();
   cells[4].label = "AIR";
-  snprintf(cells[4].value, sizeof(cells[4].value), "%d %s",
-           d->aqi, aqi_label(d->aqi));
+  if (d->aqi >= 0) {
+    snprintf(cells[4].value, sizeof(cells[4].value), "%d %s",
+             d->aqi, aqi_label(d->aqi));
+  } else {
+    snprintf(cells[4].value, sizeof(cells[4].value), "--");
+  }
   cells[4].color = theme_accent_blue();
   cells[5].label = "SUN";
   // "6:14-7:45" — strip the AM/PM to fit a half-width cell.
