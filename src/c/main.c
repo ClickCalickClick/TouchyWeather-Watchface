@@ -109,8 +109,12 @@ static void prv_root_update_proc(Layer *layer, GContext *ctx) {
     int dots_y = PEEK_DOTS_Y(H);
     GRect band = GRect(bounds.origin.x, bounds.origin.y + PEEK_BAND_TOP,
                        bounds.size.w, dots_y - 4 - PEEK_BAND_TOP);
+    // One guard for every page and the overlay: none of them may draw a zeroed
+    // WeatherData as if it were a forecast.
+    const bool has_reading = weather_data_has_reading();
+    if (!has_reading) ui_draw_awaiting_data(ctx, band);
     if (mode == FACE_PEEK) {
-      page_draw(face_state_page(), ctx, band);
+      if (has_reading) page_draw(face_state_page(), ctx, band);
       // Deck dots say "there are more pages this way". Single peek pins ONE
       // page, so they would be a lie there.
       if (settings_get_gesture_mode() != GESTURE_SINGLE_PEEK) {
@@ -120,7 +124,7 @@ static void prv_root_update_proc(Layer *layer, GContext *ctx) {
                             face_state_page_ordinal(),
                             face_state_enabled_count());
       }
-    } else {  // FACE_OVERLAY
+    } else if (has_reading) {  // FACE_OVERLAY
       overlay_draw(ctx, band);
     }
   }
@@ -189,6 +193,10 @@ static void prv_night_flag_set(bool applied) {
 
 static void prv_apply_ambient(void) {
   clock_zone_recompute_night();
+  // With no reading there are no sun times, which reads as "day" — that is not
+  // evidence of sunrise, so leave a night override alone rather than flash the
+  // day theme until the first payload. (Turning night mode off still restores.)
+  if (!weather_data_has_reading() && settings_get_night_mode()) return;
   bool want_night_theme = settings_get_night_mode() && clock_zone_is_night();
   // Re-assert whenever the theme on screen isn't the one night mode wants, not
   // just on the flag's rising edge. A Clay save at night sends the whole dict,
@@ -287,9 +295,9 @@ static void prv_window_unload(Window *window) {
 static void prv_init(void) {
   settings_init();
   theme_init();
-  weather_data_init_mock();
-  // Load the cached blob over the mock BEFORE the first draw so units and
-  // values don't flash from mock to real (the app's units-flash fix).
+  weather_data_init_empty();
+  // Load the cached blob BEFORE the first draw, so a face that has a reading
+  // never flashes its no-data state first.
   comm_set_update_callback(prv_on_data);
   comm_load_cache();
   clock_zone_update_time();

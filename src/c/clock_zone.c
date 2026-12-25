@@ -198,6 +198,13 @@ static bool prv_battery_low(BatteryChargeState bat) {
   return bat.charge_percent <= 20 && !bat.is_charging;
 }
 
+// Whether a slot has something to report. Steps and battery read the watch
+// itself; everything else is weather and needs a reading.
+static bool prv_slot_has_data(ComplicationSlot which) {
+  return which == COMPLICATION_STEPS || which == COMPLICATION_BATTERY ||
+         weather_data_has_reading();
+}
+
 // Format one complication into `buf`, setting its accent `*color`. `compact`
 // trims the label words so two readings fit side-by-side on the narrow classes.
 // Returns false when the slot is Off or unavailable (e.g. steps sans health).
@@ -205,6 +212,7 @@ static bool prv_format_complication(ComplicationSlot which, bool compact,
                                     char *buf, size_t n, GColor *color) {
   WeatherData *d = weather_data_get();
   *color = theme_secondary();
+  if (!prv_slot_has_data(which)) return false;
   switch (which) {
     case COMPLICATION_FEELS:
       snprintf(buf, n, "FEELS %d°", d->feels_like);
@@ -266,6 +274,7 @@ static bool prv_format_badge(ComplicationSlot which, char *buf, size_t n,
                              GColor *fill) {
   WeatherData *d = weather_data_get();
   *fill = theme_fg();
+  if (!prv_slot_has_data(which)) return false;
   switch (which) {
     case COMPLICATION_RAIN_CHANCE:
       *fill = theme_accent_blue();
@@ -845,6 +854,10 @@ void clock_zone_draw_full(GContext *ctx, GRect bounds) {
   // the clock to XL and then demoted it the moment the fresh payload landed —
   // a visible flash on every launch. The tier holds steady; only the rows
   // themselves swap in when the data freshens.
+  //
+  // Before the first reading the weather slots are empty, so the settled stack
+  // can't be measured; stay at the base tier, which always fits.
+  const bool has_reading = weather_data_has_reading();
   int tier = FACE_TIER_BASE;
   prv_measure(&m, FACE_TIER_PROMOTED, W);
   prv_fill_rows(rows, &m, has_comps, prv_badges_would_show_fresh(),
@@ -853,7 +866,8 @@ void clock_zone_draw_full(GContext *ctx, GRect bounds) {
       (settings_get_clock_emphasis() == CLOCK_EMPHASIS_LARGE)
           ? FZ_PROMOTE_HEADROOM_EMPH
           : FZ_PROMOTE_HEADROOM;
-  if (face_layout_required_h(rows) + headroom <= avail_h &&
+  if (has_reading &&
+      face_layout_required_h(rows) + headroom <= avail_h &&
       m.cluster_w <= face_layout_band_w(bounds, bounds.origin.y +
                                         bounds.size.h / 2, m.weather_h)) {
     tier = FACE_TIER_PROMOTED;
@@ -941,7 +955,19 @@ void clock_zone_draw_full(GContext *ctx, GRect bounds) {
   // one centered cluster. The temp and hi/lo column are MEASURED so the cluster
   // centers on real content — a fixed hi/lo reserve left the column padded with
   // dead space and shoved the icon too far left.
-  {
+  //
+  // With no reading the row keeps its place and says so instead.
+  if (!has_reading) {
+    // GOTHIC_18_BOLD on every class; a 22px box centred on the row, less the
+    // font's top-side leading.
+    graphics_context_set_text_color(ctx, theme_secondary());
+    graphics_draw_text(ctx, "NO DATA YET", ui_font_header(),
+                       GRect(rows[FLOW_ROW_WEATHER].x,
+                             rows[FLOW_ROW_WEATHER].cy - 11 - FZ_TEXT_RISE,
+                             rows[FLOW_ROW_WEATHER].w, 22),
+                       GTextOverflowModeTrailingEllipsis,
+                       GTextAlignmentCenter, NULL);
+  } else {
     const int row_cy = rows[FLOW_ROW_WEATHER].cy;
 
     // If the cluster is wider than the row (a three-digit temp on a narrow
@@ -1005,7 +1031,11 @@ void clock_zone_draw_compact(GContext *ctx, GRect bounds) {
 
   // One top line: time left, temp right (round centers them closer in).
   char temp_buf[8];
-  snprintf(temp_buf, sizeof(temp_buf), "%d°", d->temp);
+  if (weather_data_has_reading()) {
+    snprintf(temp_buf, sizeof(temp_buf), "%d°", d->temp);
+  } else {
+    snprintf(temp_buf, sizeof(temp_buf), "--");
+  }
 #if defined(PBL_ROUND)
   int y = oy + UI_HEADER_Y;
   // Centered "9:41  72°" cluster reads better inside the circle.

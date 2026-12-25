@@ -300,7 +300,7 @@ void comm_check_staleness(void) {
   WeatherData *d = weather_data_get();
   uint32_t now = (uint32_t)time(NULL);
   if (now - s_last_request < REQUEST_COOLDOWN_SECS) return;
-  if (!d->valid || d->last_updated == 0 ||
+  if (!weather_data_has_reading() ||
       now - d->last_updated > STALE_REFETCH_SECS) {
     comm_request_refresh();
   }
@@ -312,14 +312,14 @@ void comm_check_staleness(void) {
 // data is fresh and only flag staleness when it matters.
 bool comm_data_is_stale(void) {
   WeatherData *d = weather_data_get();
-  if (!d->valid || d->last_updated == 0) return true;
+  if (!weather_data_has_reading()) return true;
   return ((uint32_t)time(NULL) - d->last_updated) > STALE_REFETCH_SECS;
 }
 
 static void prv_initial_refresh(void *ctx) {
   (void)ctx;
   WeatherData *d = weather_data_get();
-  if (d->valid && d->last_updated != 0) {
+  if (weather_data_has_reading()) {
     uint32_t age = (uint32_t)time(NULL) - d->last_updated;
     if (age < LAUNCH_REFRESH_SECS) return;  // cache fresh enough
   }
@@ -340,7 +340,7 @@ void comm_load_cache(void) {
       persist_read_data(PERSIST_KEY_CACHE, d, sizeof(WeatherData));
     } else {
       persist_delete(PERSIST_KEY_CACHE);
-      d->valid = false;
+      weather_data_init_empty();
     }
   }
   if (s_update_cb && weather_data_get()->valid) {

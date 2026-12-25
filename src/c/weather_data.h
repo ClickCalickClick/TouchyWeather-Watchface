@@ -52,7 +52,7 @@ typedef struct {
   int rain_alert_min;  // minutes until rain, -1 if none
   Units units;
   uint32_t last_updated; // unix seconds when last refresh was received
-  bool valid;          // true once real or mock data populated
+  bool valid;          // true once a real payload has populated this
 
   // Phase 10A: Next 6 Hours card. Hours offset 1..6 from current hour.
   // Index 0 = +1h, index 5 = +6h. Hour 0 (now) lives on Main card.
@@ -132,7 +132,11 @@ typedef struct {
 // the sibling app. Callers must not re-derive it from d->units.
 const char *wind_unit_label(const WeatherData *d);
 
-void weather_data_init_mock(void);
+void weather_data_init_empty(void);
+// False until the first real payload (or a cached one) is in. Nothing may draw a
+// WeatherData field while this is false: the struct is zeroed then, and a zero
+// reads as a claim (0 degrees, sunny, AQI "GOOD").
+bool weather_data_has_reading(void);
 WeatherData *weather_data_get(void);
 
 const char *uv_label(int uv);
