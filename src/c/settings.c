@@ -3,8 +3,10 @@
 // Persist layout (face namespace — independent of the app's storage):
 //   1      theme.c PERSIST_KEY_THEME (owned by theme.c, listed for the map)
 //   10..29 settings below
-//   30     comm.c weather cache blob (Phase 4) — NOT ours, never reuse
-//   31..35 settings below (continued past the cache key)
+//   30     comm.c's RETIRED single-key weather cache — never reuse. It only
+//          ever held a truncated stub (see comm.c) and is deleted at launch.
+//   31..35 settings below (continued past the retired cache key)
+//   402..  comm.c weather cache chunks — NOT ours, never reuse
 #define KEY_GESTURE_MODE      10
 #define KEY_PAGE_BASE         11  // 11..14 = PAGE_HOURS..PAGE_SUN_MOON
 #define KEY_RAIN_AUTO_SHOW    15
@@ -29,9 +31,13 @@
 #define KEY_SINGLE_PEEK_VIEW  35
 #define KEY_CLOCK_EMPHASIS    36
 
-// The weather cache, read here only as an "is this an upgrade?" probe during
-// badge migration. comm.c owns it; we never write or delete it.
-#define KEY_COMM_CACHE_PROBE  30
+// The first weather-cache chunk (comm.c's PERSIST_KEY_CACHE_BASE), read here
+// only as an "is this an upgrade?" probe. comm.c owns it; we never write or
+// delete it. It used to point at the old single-key cache at 30, which turned
+// out never to survive a launch — so the probe silently answered "no" for every
+// watch. Both consumers below happen to be immune (see each), but the key has
+// to name storage that actually persists for the reasoning to hold.
+#define KEY_COMM_CACHE_PROBE  402
 
 // Has this watch ever run the face before? Latched at the TOP of settings_init,
 // because prv_migrate_badges below writes keys 29/31/32/33 unconditionally on
@@ -123,7 +129,10 @@ void settings_init(void) {
   // MUST be first: nothing below may have written a key yet (see s_fresh_install).
   // The cache key is the strongest signal — every watch that has ever received
   // weather has it, whatever the user did with the settings. The others cover a
-  // watch that ran the face but never got a payload.
+  // watch that ran the face but never got a payload, and KEY_BADGE1 alone
+  // carries the answer from the second launch on (prv_migrate_badges writes it
+  // unconditionally), which is why repointing the cache probe off the retired
+  // key 30 cannot change the verdict for any existing watch.
   s_fresh_install = !(persist_exists(KEY_COMM_CACHE_PROBE) ||
                       persist_exists(KEY_GESTURE_MODE) ||
                       persist_exists(KEY_BADGE1) ||
