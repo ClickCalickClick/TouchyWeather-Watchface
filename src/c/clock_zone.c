@@ -85,6 +85,11 @@
   #define FZ_PILL_GAP     6
 #endif
 
+// How far a crowded badge row may tighten before it accepts the overflow —
+// see prv_draw_badge_row.
+#define FZ_PILL_PAD_MIN 3
+#define FZ_PILL_GAP_MIN 4
+
 // Vertical text offset inside a pill: the layout box carries the font's
 // top-side internal leading, so the text rect starts slightly above the pill.
 // -2 is the tuned value for both pill shapes (14B-in-16 on small, 18B-in-22
@@ -720,15 +725,32 @@ static void prv_draw_badge_row(GContext *ctx, int ox, int W, int cy,
   const int ph = FZ_PILL_H;
   int total = prv_badge_row_w(b1, b2);
   if (total == 0) return;
+
+  // Two wide readings ("RAIN 100%" + "WBGT 94°") overrun the 144px classes at
+  // the normal spacing. Tighten the padding, then the gap, by only as much as
+  // the row needs; a pair that already fits keeps its spacing untouched.
+  int trim = 0;  // px off each end of each pill
+  int gap = FZ_PILL_GAP;
+  if (b1->show && b2->show) {
+    while (total > W && trim < FZ_PILL_PAD - FZ_PILL_PAD_MIN) {
+      trim++;
+      total -= 4;  // two pills, two ends each
+    }
+    while (total > W && gap > FZ_PILL_GAP_MIN) {
+      gap--;
+      total--;
+    }
+  }
+
   int x = ox + (W - total) / 2;
   int y = cy - ph / 2;
   if (b1->show) {
-    int w = prv_badge_w(b1->buf, f);
+    int w = prv_badge_w(b1->buf, f) - 2 * trim;
     prv_draw_pill(ctx, GRect(x, y, w, ph), b1->buf, b1->fill);
-    x += w + FZ_PILL_GAP;
+    x += w + gap;
   }
   if (b2->show) {
-    prv_draw_pill(ctx, GRect(x, y, prv_badge_w(b2->buf, f), ph),
+    prv_draw_pill(ctx, GRect(x, y, prv_badge_w(b2->buf, f) - 2 * trim, ph),
                   b2->buf, b2->fill);
   }
 }
