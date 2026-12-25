@@ -205,6 +205,29 @@ static bool prv_slot_has_data(ComplicationSlot which) {
          weather_data_has_reading();
 }
 
+// WBGT in the user's display unit. Stored in tenths of degC so the band table
+// is unit-independent (weather_data.c); rounded here, once, for both the line
+// and the badge — the two must never disagree by a degree.
+static int prv_wbgt_display(const WeatherData *d) {
+  if (d->units == UNITS_METRIC) {
+    return (d->wbgt_c10 + (d->wbgt_c10 >= 0 ? 5 : -5)) / 10;
+  }
+  int f10 = d->wbgt_c10 * 9 / 5 + 320;
+  return (f10 + (f10 >= 0 ? 5 : -5)) / 10;
+}
+
+// Band accent. Below the first threshold the reading is ordinary information
+// and reads as secondary; at or above it, it takes the palette's established
+// warning accent — the same one low battery and high UV already use.
+//
+// The palette has no red, and this is deliberately not the place to invent one:
+// the four warning bands therefore share a colour and are told apart by the
+// WORD, not the hue. That also degrades honestly on diorite/flint, where the
+// theme accessors collapse every accent to fg and colour carries nothing at all.
+static GColor prv_wbgt_color(WbgtBand band) {
+  return band == WBGT_BAND_NORMAL ? theme_secondary() : theme_accent_orange();
+}
+
 // Format one complication into `buf`, setting its accent `*color`. `compact`
 // trims the label words so two readings fit side-by-side on the narrow classes.
 // Returns false when the slot is Off or unavailable (e.g. steps sans health).
@@ -260,6 +283,24 @@ static bool prv_format_complication(ComplicationSlot which, bool compact,
                bat.charge_percent);
       return true;
     }
+    case COMPLICATION_WBGT: {
+      // Refuse to draw rather than guess: without the solar correction this
+      // reading under-reads outdoor-in-sun by a full activity band, and a
+      // wrong number is worse than none for the decision it feeds.
+      if (!d->wbgt_valid) return false;
+      WbgtBand band = wbgt_band(d->wbgt_c10);
+      *color = prv_wbgt_color(band);
+      // The line slot is where the BAND survives on 1-bit screens, where the
+      // badge's colour cannot. Only the compact form drops it, and only
+      // because two readings must share the row.
+      if (compact) {
+        snprintf(buf, n, "WBGT %d°", prv_wbgt_display(d));
+      } else {
+        snprintf(buf, n, "WBGT %d° %s", prv_wbgt_display(d),
+                 wbgt_band_label(band));
+      }
+      return true;
+    }
     default:
       return false;
   }
@@ -310,6 +351,15 @@ static bool prv_format_badge(ComplicationSlot which, char *buf, size_t n,
                bat.charge_percent);
       return true;
     }
+    case COMPLICATION_WBGT:
+      // Same refusal as the line slot — see prv_format_complication.
+      if (!d->wbgt_valid) return false;
+      *fill = prv_wbgt_color(wbgt_band(d->wbgt_c10));
+      // No band word here: two pills have to sit inside chalk's 149px chord,
+      // and ellipsizing the word that carries the meaning is worse than
+      // omitting it. The line slot is the one that spells it out.
+      snprintf(buf, n, "WBGT %d°", prv_wbgt_display(d));
+      return true;
     default:
       return false;  // Off, or STEPS (line-only — see ComplicationSlot)
   }
@@ -357,6 +407,12 @@ static bool prv_badge_is_notable(ComplicationSlot which) {
       BatteryChargeState bat = battery_state_service_peek();
       return bat.is_charging || prv_battery_low(bat);
     }
+    // The one threshold here that is not a matter of taste: the pill appears
+    // exactly when the ACSM table starts mandating rest breaks (82.0 F), so
+    // "only when notable" means "only when policy applies". An invalid reading
+    // is never notable — it has nothing to be notable about.
+    case COMPLICATION_WBGT:
+      return d->wbgt_valid && wbgt_band(d->wbgt_c10) != WBGT_BAND_NORMAL;
     default: return false;
   }
 }

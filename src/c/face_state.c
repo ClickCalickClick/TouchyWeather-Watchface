@@ -32,6 +32,19 @@ static AppTimer *s_idle_timer = NULL;
 static AppTimer *s_rotate_timer = NULL;
 static void (*s_mark_dirty)(void) = NULL;
 
+// Rain auto-peek is edge-triggered: it fires when a data arrival newly reports
+// rain within the hour, not on every refresh while rain persists.
+//
+// A watchface restarts every time the user opens an app and comes back, so this
+// is re-initialised constantly and MUST be seeded from the data already in hand
+// at init — otherwise the first payload of every launch is measured against
+// "no rain" and any standing alert reads as a fresh edge. It used to be seeded
+// only as a side effect of comm_load_cache firing the update callback, which
+// meant it was NOT seeded on exactly the launches where the cache was missing:
+// the struct then held a placeholder alert, and the
+// settings dict PKJS re-pushes on every launch tripped the edge against it.
+static int s_last_rain_alert = -1;
+
 static void prv_redraw(void) {
   if (s_mark_dirty) s_mark_dirty();
 }
@@ -129,6 +142,10 @@ void face_state_apply_mode(void) {
 void face_state_init(void (*mark_dirty)(void)) {
   s_mark_dirty = mark_dirty;
   s_mode = FACE_CLOCK;
+  // Baseline, not a trigger: whatever the cache (or the placeholder struct)
+  // holds right now is the state we have already "seen", so only a genuine
+  // CHANGE after launch can raise an edge. Must run after comm_load_cache.
+  s_last_rain_alert = weather_data_get()->rain_alert_min;
   face_state_apply_mode();
 }
 
@@ -228,10 +245,6 @@ void face_state_on_nudge(void) {
   }
 }
 
-// Rain auto-peek is edge-triggered: it fires when a data arrival newly
-// reports rain within the hour, not on every refresh while rain persists.
-static int s_last_rain_alert = -1;
-
 void face_state_on_data(void) {
   anim_kick();
   face_state_apply_mode();  // a Clay save may have changed GestureMode
@@ -244,7 +257,11 @@ void face_state_on_data(void) {
   if (imminent && !was_imminent &&
       settings_get_rain_auto_show() &&
       s_mode == FACE_CLOCK &&
+      // AUTO_ROTATE is already showing pages on its own cadence; OFF is the
+      // user asking for a clock and nothing else, and a page the face puts up
+      // by itself is exactly what "Off (clock only)" promises not to do.
       settings_get_gesture_mode() != GESTURE_AUTO_ROTATE &&
+      settings_get_gesture_mode() != GESTURE_OFF &&
       settings_get_page_enabled(PAGE_HOURS)) {
     s_page = PAGE_HOURS;
     s_mode = FACE_PEEK;

@@ -41,6 +41,12 @@ typedef enum {
 // v1.2 always-on battery glyph, so it never draws unless the user assigns it
 // to a slot, and it is exempt from the badge staleness gate (a stale forecast
 // says nothing about the charge level).
+// COMPLICATION_WBGT is the one reading someone may make a safety decision
+// from (heat-stress rest breaks). It draws ONLY when weather_data's
+// `wbgt_valid` is set — the phone withholds it rather than substituting a
+// shade estimate, which would under-read outdoor-in-sun by a full activity
+// band. Like steps on a health-less platform, an unavailable WBGT collapses
+// its row instead of rendering a placeholder.
 typedef enum {
   COMPLICATION_OFF = 0,
   COMPLICATION_FEELS = 1, // default for line 1 (useful out-of-box reading)
@@ -52,7 +58,8 @@ typedef enum {
   COMPLICATION_DEW = 7,
   COMPLICATION_RAIN_CHANCE = 8, // next ~6h peak precip probability
   COMPLICATION_BATTERY = 9,     // watch charge level (+ charging state)
-  COMPLICATION_MAX = COMPLICATION_BATTERY,
+  COMPLICATION_WBGT = 10,       // solar-corrected heat stress estimate
+  COMPLICATION_MAX = COMPLICATION_WBGT,
 } ComplicationSlot;
 
 // What a Single-peek nudge actually shows. The mode used to mandate the dense

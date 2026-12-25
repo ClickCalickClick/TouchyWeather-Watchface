@@ -1,7 +1,7 @@
 {
   "name": "TouchyWeatherFace",
   "author": "MakeAwesomeHappen",
-  "version": "1.4.0",
+  "version": "1.5.1",
   "keywords": [
     "pebble-watchface"
   ],
@@ -163,7 +163,8 @@
       "Badge2Notable",
       "UpdatedDisplay",
       "SinglePeekView",
-      "ClockEmphasis"
+      "ClockEmphasis",
+      "Wbgt"
     ],
     "resources": {
       "media": [

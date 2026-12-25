@@ -48,7 +48,11 @@ Single full-screen Layer; `main.c`'s update proc dispatches on
   `s_deck_pos`, wrapping — it doesn't restart at page 1 after the idle return),
   7s idle return, 10s auto-rotate timer, rain auto-peek (edge-triggered;
   enters on the data-arrival redraw, exits on the minute tick after a ≥30s
-  hold — no timer of its own, and any nudge cancels the tick-return). Note
+  hold — no timer of its own, and any nudge cancels the tick-return; skipped
+  entirely in AUTO_ROTATE and in OFF, which promises a clock and nothing else).
+  `face_state_init` seeds the edge detector's baseline from the data already
+  loaded — a face restarts on every app return, so an unseeded baseline makes
+  any standing alert read as a fresh edge. Note
   the peek-page toggles only apply to Nudge Deck / Auto-rotate modes; Single
   peek opens the ONE view `settings_get_single_peek_view()` names (the dense
   `pages/overlay.c` by default, or any single peek page) and Off ignores them —
@@ -124,7 +128,7 @@ Single full-screen Layer; `main.c`'s update proc dispatches on
   fonts, so they must apply `face_weather_tier` by hand.
 - `pages/` — peek pages, each `(GContext *ctx, GRect bounds)` like the
   app's cards; `overlay.c` is the single-peek grid
-- `comm.c` — trimmed app pipeline: inbox parse, persist cache (key 30),
+- `comm.c` — trimmed app pipeline: inbox parse, chunked persist cache (402+),
   refresh sentinel, minute-tick staleness refetch (no wakeups needed —
   a face's PKJS runs while the face is active). PKJS re-pushes the stored
   Clay settings on EVERY launch (and retries failed saves): a config save is
@@ -133,6 +137,17 @@ Single full-screen Layer; `main.c`'s update proc dispatches on
   arrives on every launch, not only on saves, so everything downstream of a
   config write must stay idempotent (night mode re-asserts, apply_mode
   reconciles, slot dedup is draw-time).
+  Refresh cadence: **30 min** on both paths — `LAUNCH_REFRESH_SECS` (checked
+  750ms after launch, i.e. on every return from an app) and
+  `STALE_REFETCH_SECS` (minute tick), with a 60s `REQUEST_COOLDOWN_SECS` floor.
+  `index.js`'s `FETCH_FRESH_MS` mirrors the launch figure and **must move with
+  it** — that guard is on the PKJS `ready` path, which runs every launch
+  independently of what the watch asks for, so a smaller value there silently
+  overrides the C constant. Every elapsed-time test goes through
+  `prv_secs_since`, which clamps a future timestamp to 0: `last_updated` is the
+  PHONE's clock and `now` is the WATCH's, and plain unsigned subtraction turns a
+  one-second lead into 4.29 billion — which reads as "ancient" and refetches on
+  every launch. Both `prv_format_ago` copies already guard this.
 - `weather_data.c` — the one `WeatherData`. It starts empty, never with sample
   values, and nothing may draw a field while `weather_data_has_reading()` is
   false (a zeroed struct reads as 0°, sunny, AQI "GOOD"). `main.c` guards every
@@ -186,10 +201,24 @@ sets a badge to Battery + only-when-notable. There is deliberately NO
 migration: nothing appears unless they ask for it.
 
 Persist keys: 1 theme (theme.c) · 10–29 settings (24 and 26 retired + deleted
-at init, 29 = badge 1) · 30 weather cache · 31–36 settings continued (badge 2,
+at init, 29 = badge 1) · 30 RETIRED single-key weather cache (deleted at init) ·
+31–36 settings continued (badge 2,
 both notable flags, UpdatedDisplay, SinglePeekView, ClockEmphasis) · 200 legacy theme
 (migrate-then-deleted in theme.c) · **400 last-seen update-notes version**
-(update_notes.c) · **401 night-theme-override applied** (main.c).
+(update_notes.c) · **401 night-theme-override applied** (main.c) · **402–403
+weather cache chunks** (comm.c; the count derives from `sizeof(WeatherData)` and
+is `_Static_assert`ed to stay inside 402–409).
+
+`persist_write_data` caps every value at `PERSIST_DATA_MAX_LENGTH` (**256
+bytes**) and `sizeof(WeatherData)` is 448, which is why the cache is chunked.
+The single-key version at 30 did not fail loudly — it wrote 256 bytes, RETURNED
+256, and the return was discarded; the next launch measured 256 against 448 and
+correctly rejected it. Net effect through v1.5: the face had NO cache, started
+from `weather_data_init_mock()` on every launch, refetched on every launch
+because `last_updated` was always 0, and ran the rain-alert edge detector
+against mock data — which is what threw the hourly page up on every return from
+an app, gestures off or not. **Always check `persist_write_data`'s return.** The
+sibling app at `../TouchyWeather` still has the same 480-byte single-key write.
 
 Key 401 exists because `theme_set` persists the theme but the "this dark theme
 is *ours*" flag used to be a RAM-only static — and a watchface restarts every
@@ -211,7 +240,7 @@ which makes it idempotent — it self-corrects from any state instead of assumin
 the latch was the last writer. The flag's job is narrower than it looks: it only
 records that a restore is owed at sunrise.
 
-Key 30 sits inside the settings range — never reuse it, and never *bump* it.
+Key 30 sat inside the settings range — never reuse it, and never *bump* it.
 An older comment told you to bump it on every WeatherData layout change, the
 app's habit; that is now actively dangerous, because 31 is badge 2 and 32–35
 are settings, so a bump aliases a user's setting to a weather blob. The real

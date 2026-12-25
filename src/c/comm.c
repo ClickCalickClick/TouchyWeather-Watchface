@@ -10,29 +10,100 @@ static CommUpdateCb s_update_cb = NULL;
 
 // Face persist namespace (see settings.c for the full key map).
 //
-// This key is FIXED at 30 — do NOT inherit the app's "bump on every WeatherData
-// layout change" habit. 31 is already KEY_BADGE2 and 32..35 are settings, so a
-// bump would silently alias a user's badge setting to a weather blob. It is also
-// unnecessary here: comm_load_cache rejects any blob whose persisted size does
-// not match sizeof(WeatherData), which is a stricter guard than a key bump ever
-// was. If a future change genuinely needs a new cache key, take one from the
-// out-of-band 400..409 block (see update_notes.c), never the next number up.
-#define PERSIST_KEY_CACHE 30
+// The cache is SPLIT across several keys, because a single one cannot hold it:
+// persist_write_data caps each value at PERSIST_DATA_MAX_LENGTH (256) and
+// sizeof(WeatherData) is 448. The single-key version (key 30) did not fail — it
+// wrote the first 256 bytes and RETURNED 256, and the return value was
+// discarded. Every launch then measured 256 against 448, correctly rejected the
+// blob, and set valid=false. So the face had no cache at all: it started from
+// placeholder data every time, refetched on every launch because
+// last_updated was always 0, and ran the rain-alert edge detector against the
+// mock's data. Anything that writes a struct here must check the return.
+//
+// Chunk keys come from the out-of-band 400..409 block (see update_notes.c),
+// NOT the packed 10..36 settings range: 31 is KEY_BADGE2 and 32..36 are
+// settings, so a cache key that grew into its neighbours would alias a user's
+// setting to a weather blob.
+#define PERSIST_KEY_CACHE_LEGACY 30   // dead 256-byte stub; deleted on sight
+#define PERSIST_KEY_CACHE_BASE   402  // 402..(402 + CACHE_CHUNKS - 1)
+#define CACHE_CHUNK_MAX          PERSIST_DATA_MAX_LENGTH
+#define CACHE_CHUNKS \
+  ((sizeof(WeatherData) + CACHE_CHUNK_MAX - 1) / CACHE_CHUNK_MAX)
+
+// 402..409 is what the out-of-band block has left after 400 (update-notes
+// version) and 401 (night-theme flag). If WeatherData ever outgrows that, the
+// chunks would run into unallocated keys silently — fail the build instead.
+_Static_assert(PERSIST_KEY_CACHE_BASE + CACHE_CHUNKS - 1 <= 409,
+               "WeatherData cache outgrew the reserved 402..409 persist keys");
 
 // Refetch when data is older than this (checked on the minute tick — the
 // face is always running, so this replaces the app's wakeup machinery).
 #define STALE_REFETCH_SECS (30 * 60)
-// On-launch refresh threshold (matches the app).
-#define LAUNCH_REFRESH_SECS (15 * 60)
+// On-launch refresh threshold. Deliberately EQUAL to the tick threshold rather
+// than the app's 15 minutes: a face relaunches every time the user opens an app
+// and comes back, so the launch path is the high-frequency one, and a shorter
+// window there meant an in-and-out user fetched twice as often as one who never
+// left the face (~96 vs ~48 a day). Kept as its own constant because the two
+// are different questions, not because they want different answers.
+//
+// index.js's FETCH_FRESH_MS mirrors this and MUST move with it. That guard sits
+// on the PKJS 'ready' path, which runs on every launch independently of
+// anything the watch asks for — leaving it at 15 minutes would have the phone
+// fetch on its own at the 15-minute mark and make this constant a no-op.
+#define LAUNCH_REFRESH_SECS (30 * 60)
 // Don't spam PKJS: minimum spacing between staleness-triggered requests.
 #define REQUEST_COOLDOWN_SECS 60
 
 static uint32_t s_last_request = 0;
 
+// Seconds elapsed since `then`, clamped at 0 when `then` is in the future.
+//
+// Load-bearing, not defensive noise. `last_updated` is the PHONE's clock (PKJS
+// stamps Date.now() at fetch time) while `now` is the WATCH's, and the two are
+// only ever approximately equal: the payload takes a few hundred ms to arrive,
+// and Pebble's time sync leaves the watch a little either side of the phone.
+// Plain unsigned subtraction turns a one-second lead into 4.29 billion, so
+// EVERY freshness check reads "ancient" — the launch guard would refetch on
+// every single return to the face, which is the exact cost the cache exists to
+// avoid, and comm_data_is_stale would pin the UPDATED pill to stale forever.
+// Both copies of prv_format_ago (ui.c, clock_zone.c) already guard this; comm.c
+// is where the pattern was missing.
+//
+// Also covers s_last_request, which is the watch's own clock but can still jump
+// backwards on a time sync — that underflow would wave a request past the
+// cooldown rather than hold it.
+static uint32_t prv_secs_since(uint32_t then) {
+  uint32_t now = (uint32_t)time(NULL);
+  return (then > now) ? 0 : (now - then);
+}
+
+static void prv_cache_delete(void) {
+  for (uint32_t i = 0; i < CACHE_CHUNKS; ++i) {
+    persist_delete(PERSIST_KEY_CACHE_BASE + i);
+  }
+}
+
+// Size of chunk `i`; the last one is the remainder.
+static size_t prv_chunk_size(uint32_t i) {
+  size_t off = (size_t)i * CACHE_CHUNK_MAX;
+  size_t left = sizeof(WeatherData) - off;
+  return left < CACHE_CHUNK_MAX ? left : CACHE_CHUNK_MAX;
+}
+
 static void prv_save_cache(void) {
   WeatherData *d = weather_data_get();
-  if (d->valid) {
-    persist_write_data(PERSIST_KEY_CACHE, d, sizeof(WeatherData));
+  if (!d->valid) return;
+  const uint8_t *src = (const uint8_t *)d;
+  for (uint32_t i = 0; i < CACHE_CHUNKS; ++i) {
+    size_t n = prv_chunk_size(i);
+    // The return is the point of this whole rewrite — a short write is how the
+    // old single-key cache failed silently. Half a struct is worse than none
+    // (the load would splice a fresh tail onto a stale head), so bail as a unit.
+    if (persist_write_data(PERSIST_KEY_CACHE_BASE + i, src, n) != (int)n) {
+      prv_cache_delete();
+      return;
+    }
+    src += n;
   }
 }
 
@@ -188,6 +259,22 @@ static void prv_inbox_received(DictionaryIterator *iter, void *context) {
     d->wind_units = (wu < 0 || wu > WIND_UNITS_MS) ? WIND_UNITS_MPH
                                                    : (uint8_t)wu;
   }
+  // WBGT arrives as tenths of degC, or -32768 when the phone could not compute
+  // it (a missing irradiance field — see wbgt.js). The key is sent on EVERY
+  // payload precisely so a previously-good reading cannot persist as though it
+  // were current: an absent key keeps the old value, and for a safety reading
+  // that is the wrong default. Clearing the flag on the sentinel is what makes
+  // "refuse to draw" hold across a partial API response.
+  if ((t = dict_find(iter, MESSAGE_KEY_Wbgt))) {
+    int32_t v = t->value->int32;
+    if (v == -32768 || v < -500 || v > 800) {
+      d->wbgt_valid = 0;
+      d->wbgt_c10 = 0;
+    } else {
+      d->wbgt_c10 = (int16_t)v;
+      d->wbgt_valid = 1;
+    }
+  }
   if ((t = dict_find(iter, MESSAGE_KEY_LastUpdated))) {
     // PKJS sends the fetch's unix-second timestamp; anything < 100000 is a
     // sentinel echo, not a real time — use the device clock instead.
@@ -298,10 +385,9 @@ static void prv_outbox_failed(DictionaryIterator *iter, AppMessageResult reason,
 
 void comm_check_staleness(void) {
   WeatherData *d = weather_data_get();
-  uint32_t now = (uint32_t)time(NULL);
-  if (now - s_last_request < REQUEST_COOLDOWN_SECS) return;
+  if (prv_secs_since(s_last_request) < REQUEST_COOLDOWN_SECS) return;
   if (!weather_data_has_reading() ||
-      now - d->last_updated > STALE_REFETCH_SECS) {
+      prv_secs_since(d->last_updated) > STALE_REFETCH_SECS) {
     comm_request_refresh();
   }
 }
@@ -313,39 +399,60 @@ void comm_check_staleness(void) {
 bool comm_data_is_stale(void) {
   WeatherData *d = weather_data_get();
   if (!weather_data_has_reading()) return true;
-  return ((uint32_t)time(NULL) - d->last_updated) > STALE_REFETCH_SECS;
+  return prv_secs_since(d->last_updated) > STALE_REFETCH_SECS;
 }
 
 static void prv_initial_refresh(void *ctx) {
   (void)ctx;
   WeatherData *d = weather_data_get();
-  if (weather_data_has_reading()) {
-    uint32_t age = (uint32_t)time(NULL) - d->last_updated;
-    if (age < LAUNCH_REFRESH_SECS) return;  // cache fresh enough
+  if (weather_data_has_reading() &&
+      prv_secs_since(d->last_updated) < LAUNCH_REFRESH_SECS) {
+    return;  // cache fresh enough
   }
   comm_request_refresh();
 }
 
 void comm_load_cache(void) {
-  if (persist_exists(PERSIST_KEY_CACHE)) {
-    WeatherData *d = weather_data_get();
-    // Only accept a blob that is exactly the struct we expect. A short read
-    // leaves the tail of WeatherData holding whatever was in memory — including
-    // a `valid` flag and unterminated strings — which the face then formats and
-    // parses, and that crashes. Real causes: an interrupted write, or an update
-    // whose WeatherData layout changed without the key being bumped. Dropping a
-    // cache we cannot trust just means one refresh with no stale reading shown.
-    int stored = persist_get_size(PERSIST_KEY_CACHE);
-    if (stored == (int)sizeof(WeatherData)) {
-      persist_read_data(PERSIST_KEY_CACHE, d, sizeof(WeatherData));
-    } else {
-      persist_delete(PERSIST_KEY_CACHE);
-      weather_data_init_empty();
+  // The pre-fix single-key cache. It can only ever be the truncated 256-byte
+  // stub described above, so there is nothing to migrate — just reclaim the
+  // quota. Deleting a key that does not exist is a no-op, so this is safe to
+  // run on every launch and self-heals a watch at any version.
+  persist_delete(PERSIST_KEY_CACHE_LEGACY);
+
+  // Measure EVERY chunk before reading ANY of them. A partial read would leave
+  // the head of WeatherData holding cached bytes and the tail holding whatever
+  // was there before — including `valid` and unterminated strings, which the
+  // face then formats and parses. Checking first means a rejected cache leaves
+  // the struct exactly as the caller set it up.
+  for (uint32_t i = 0; i < CACHE_CHUNKS; ++i) {
+    if (persist_get_size(PERSIST_KEY_CACHE_BASE + i) != (int)prv_chunk_size(i)) {
+      prv_cache_delete();
+      return;
     }
   }
-  if (s_update_cb && weather_data_get()->valid) {
-    s_update_cb();
+
+  WeatherData *d = weather_data_get();
+  uint8_t *dst = (uint8_t *)d;
+  for (uint32_t i = 0; i < CACHE_CHUNKS; ++i) {
+    size_t n = prv_chunk_size(i);
+    if (persist_read_data(PERSIST_KEY_CACHE_BASE + i, dst, n) != (int)n) {
+      // Sizes checked out a moment ago, so this is a storage fault rather than
+      // a layout change. The struct is already part-overwritten; the only safe
+      // state left is the honest empty one.
+      prv_cache_delete();
+      weather_data_init_empty();
+      return;
+    }
+    dst += n;
   }
+
+  // Deliberately NO s_update_cb() here. It used to fire on the initial load,
+  // which (a) duplicated the prv_apply_ambient/prv_banner_reconcile calls
+  // main.c makes right after this returns, (b) ran prv_apply_ambient BEFORE
+  // prv_night_flag_load(), which that function's own comment says must come
+  // first, and (c) drove face_state_on_data() — the rain-alert edge detector —
+  // from inside init, where face_state_init has not run yet. face_state_init
+  // now seeds its own baseline from whatever this left in the struct.
 }
 
 void comm_set_update_callback(CommUpdateCb cb) { s_update_cb = cb; }

@@ -50,3 +50,25 @@ const char *aqi_label(int aqi) {
   if (aqi <= 300) return "HAZARDOUS";
   return "EXTREME";
 }
+
+// Band boundaries in tenths of degC, converted from the canonical Fahrenheit
+// table (82.0 / 87.0 / 90.1 / 92.1 F). Held in degC so the bands do not shift
+// when the user flips display units — a heat-safety threshold must not depend
+// on which unit the watch happens to be showing.
+WbgtBand wbgt_band(int16_t c10) {
+  if (c10 >= 334) return WBGT_BAND_CANCEL;   // 92.1 F
+  if (c10 >= 323) return WBGT_BAND_EXTREME;  // 90.1 F
+  if (c10 >= 306) return WBGT_BAND_HIGH;     // 87.0 F
+  if (c10 >= 278) return WBGT_BAND_CAUTION;  // 82.0 F
+  return WBGT_BAND_NORMAL;
+}
+
+const char *wbgt_band_label(WbgtBand band) {
+  switch (band) {
+    case WBGT_BAND_CAUTION: return "CAUTION";
+    case WBGT_BAND_HIGH:    return "HIGH";
+    case WBGT_BAND_EXTREME: return "EXTREME";
+    case WBGT_BAND_CANCEL:  return "STOP";
+    default:                return "NORMAL";
+  }
+}

@@ -66,7 +66,8 @@ module.exports = [
           { "label": "Air quality", "value": "5" },
           { "label": "Rain chance", "value": "8" },
           { "label": "Step count", "value": "6" },
-          { "label": "Watch battery", "value": "9" }
+          { "label": "Watch battery", "value": "9" },
+          { "label": "Heat stress (WBGT)", "value": "10" }
         ]
       },
       {
@@ -85,7 +86,8 @@ module.exports = [
           { "label": "Air quality", "value": "5" },
           { "label": "Rain chance", "value": "8" },
           { "label": "Step count", "value": "6" },
-          { "label": "Watch battery", "value": "9" }
+          { "label": "Watch battery", "value": "9" },
+          { "label": "Heat stress (WBGT)", "value": "10" }
         ]
       },
       {
@@ -103,14 +105,15 @@ module.exports = [
           { "label": "Dew point", "value": "7" },
           { "label": "UV index", "value": "4" },
           { "label": "Air quality", "value": "5" },
-          { "label": "Watch battery", "value": "9" }
+          { "label": "Watch battery", "value": "9" },
+          { "label": "Heat stress (WBGT)", "value": "10" }
         ]
       },
       {
         "type": "toggle",
         "messageKey": "Badge1Notable",
         "label": "Badge 1 only when notable",
-        "description": "Hide this pill unless the reading is worth a look — rain at 50% or more, UV 6+ around midday, air quality above 100, watch battery at 20% or less (or charging), and similar thresholds for the other readings.",
+        "description": "Hide this pill unless the reading is worth a look — rain at 50% or more, UV 6+ around midday, air quality above 100, watch battery at 20% or less (or charging), heat stress at the CAUTION band or above, and similar thresholds for the other readings.",
         "defaultValue": false
       },
       {
@@ -128,7 +131,8 @@ module.exports = [
           { "label": "Dew point", "value": "7" },
           { "label": "UV index", "value": "4" },
           { "label": "Air quality", "value": "5" },
-          { "label": "Watch battery", "value": "9" }
+          { "label": "Watch battery", "value": "9" },
+          { "label": "Heat stress (WBGT)", "value": "10" }
         ]
       },
       {
@@ -137,6 +141,10 @@ module.exports = [
         "label": "Badge 2 only when notable",
         "description": "Same as above, for the second pill.",
         "defaultValue": false
+      },
+      {
+        "type": "text",
+        "defaultValue": "<strong>About heat stress (WBGT)</strong><br/>Wet Bulb Globe Temperature combines heat, humidity, wind and <em>sunlight</em> into one number that outdoor activity guidelines are written around. It is an <strong>estimate</strong> computed from your local forecast — not a measurement from an instrument at your field — so treat it as guidance, not a reading.<br/><br/>The bands shown (CAUTION at 82&deg;F / 27.8&deg;C, HIGH at 87&deg;F / 30.6&deg;C, EXTREME at 90.1&deg;F / 32.3&deg;C, STOP at 92.1&deg;F / 33.4&deg;C) follow the ACSM-derived table used by several state athletic associations. <strong>Thresholds vary by state and region — check the policy that applies to you.</strong><br/><br/>If your forecast is missing the sunlight data this needs, the reading is left blank rather than falling back to a shade estimate, which would read too low in exactly the conditions that matter."
       },
       {
         "type": "radiogroup",
