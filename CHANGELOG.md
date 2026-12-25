@@ -26,6 +26,12 @@ to drop entries.
 
 Bump `package.json`'s `version` to match the top entry when you add one.
 
+## 1.5.2
+
+- Allow permissions in phone app.
+- Rain badge stays during alerts.
+- Wide badges fit small screens.
+
 ## 1.5.1
 
 - Hourly page no longer pops up.
