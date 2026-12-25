@@ -45,7 +45,7 @@ typedef struct {
   int precip[5];       // 0..100 % for now / +1h / +2h / +3h / +4h
   int uv;              // 0..11+ — current UV (live)
   int uv_max;          // 0..11+ — today's forecast peak (for "PEAK n" subtitle)
-  int aqi;             // US AQI 0..500
+  int aqi;             // US AQI 0..500, -1 = unknown (draw nothing)
   char sunrise[8];     // "6:14 AM"
   char sunset[8];      // "7:45 PM"
   char location_name[32]; // human-readable city, e.g. "San Francisco"

@@ -4,14 +4,15 @@
 static WeatherData s_data;
 
 // The state before any reading has arrived. Everything is zero except the fields
-// whose zero is a claim: a rain alert of 0 means "rain now" and a pollen level
-// of 0 means "none", so those start at -1 ("no alert" / "unknown").
+// whose zero is a claim: a rain alert of 0 means "rain now" and an AQI or
+// pollen level of 0 means "good" / "none", so those start at -1.
 //
 // This used to be a sample forecast flagged valid (sunny, 72, rain in 15M), and
 // anyone whose phone could not send weather saw it as real.
 void weather_data_init_empty(void) {
   memset(&s_data, 0, sizeof(s_data));
   s_data.rain_alert_min = -1;
+  s_data.aqi = -1;
   s_data.pollen_level = -1;
 }
 
