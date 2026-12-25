@@ -471,8 +471,12 @@ typedef struct {
 // The one rule chain for "does this badge slot resolve to a pill": the slot is
 // configured, the data isn't stale (a stale reading must never be dressed up
 // as a live "RAIN 70%" — the battery is exempt, it reads the watch, not the
-// forecast), no imminent-rain alert is claiming the rain badge (the alert
-// already says it, louder), and the notable filter passes.
+// forecast), and the notable filter passes.
+//
+// A rain alert deliberately does NOT hide the rain-chance pill. It used to, but
+// RainAlertMinutes covers any measurable amount in the next SIX hours, so the
+// pill vanished whenever rain was actually in the forecast. The two also answer
+// different questions: the alert says when, the pill says how likely.
 // `assume_fresh` skips only the staleness gate — the tier probe below asks
 // about the SETTLED face (see clock_zone_draw_full), and routing it through
 // this same chain keeps probe and drawn badge from ever drifting apart.
@@ -480,12 +484,10 @@ typedef struct {
 static bool prv_badge_resolves(ComplicationSlot slot, bool notable_only,
                                bool assume_fresh, char *buf, size_t n,
                                GColor *fill) {
-  WeatherData *d = weather_data_get();
   if (slot == COMPLICATION_OFF) return false;
   if (!assume_fresh && slot != COMPLICATION_BATTERY && comm_data_is_stale()) {
     return false;
   }
-  if (slot == COMPLICATION_RAIN_CHANCE && d->rain_alert_min >= 0) return false;
   if (notable_only && !prv_badge_is_notable(slot)) return false;
   return prv_format_badge(slot, buf, n, fill);
 }
