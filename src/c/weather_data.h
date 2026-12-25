@@ -124,7 +124,43 @@ typedef struct {
   // cost is one refresh with no stale reading shown — which is exactly what
   // that guard's comment already says it is for. 4 bytes, no new code.
   uint8_t wind_units;
+
+  // Wet Bulb Globe Temperature — solar-corrected heat-stress estimate, in
+  // TENTHS of degC regardless of the display unit. The phone computes it
+  // (src/pkjs/wbgt.js, Liljegren et al. 2008) because the model is iterative
+  // and needs irradiance the watch never sees; the band table below is
+  // authored once in degC and clock_zone.c converts for display.
+  //
+  // `wbgt_valid` is a separate byte rather than a sentinel in wbgt_c10 ON
+  // PURPOSE. The struct is zeroed by weather_data_init_empty, and 0 tenths is
+  // a perfectly plausible 0 degC / 32 degF — zero is a CLAIM. A zeroed struct
+  // must read as "no reading", so absence has to be the zero value, and that
+  // means the flag, not the value, carries validity.
+  //
+  // Appended at the TAIL for the same reason wind_units was: this face's cache
+  // guard is size-only, so a new field must move sizeof (444 -> 448) for the
+  // pre-update blob to be rejected. Hiding it in padding would let an old blob
+  // through and this flag would read whatever that padding held — a stray 1
+  // would draw an invented heat-stress reading, which is the one failure this
+  // feature must never have.
+  int16_t wbgt_c10;
+  uint8_t wbgt_valid;   // 0 = no reading; nothing may draw wbgt_c10
 } WeatherData;
+
+// WBGT activity bands. Thresholds are the ACSM-derived table adopted by Texas
+// UIL, Oklahoma OSSAA and Missouri MSHSAA, in tenths of degC converted from the
+// canonical Fahrenheit figures (82.0 / 87.0 / 90.1 / 92.1 F). State policies
+// genuinely vary — the Clay page names the source and says to check local rules.
+typedef enum {
+  WBGT_BAND_NORMAL = 0,   // < 82.0 F
+  WBGT_BAND_CAUTION = 1,  // 82.0 - 86.9 F
+  WBGT_BAND_HIGH = 2,     // 87.0 - 90.0 F
+  WBGT_BAND_EXTREME = 3,  // 90.1 - 92.0 F
+  WBGT_BAND_CANCEL = 4,   // >= 92.1 F
+} WbgtBand;
+
+WbgtBand wbgt_band(int16_t c10);
+const char *wbgt_band_label(WbgtBand band);
 
 // "MPH" / "KMH" / "M/S" for d->wind_units. ONE definition on purpose: this
 // string was an inline ternary in page_conditions.c, and adding a third case

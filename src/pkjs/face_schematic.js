@@ -99,14 +99,17 @@ module.exports = {
       if (v === 7) return 'DEW 51°';
       if (v === 8) return 'RAIN 60%';
       if (v === 9) return 'BATT 80%';
+      if (v === 10) return 'WBGT 88°';
       return '';
     }
 
     // Badge fill family, mirroring clock_zone.c's prv_format_badge:
-    // RAIN/HUM/DEW/AQI → blue, UV/FEELS → orange, WIND/BATT → neutral (the
-    // battery only turns orange when it is low, which the sketch doesn't model).
+    // RAIN/HUM/DEW/AQI → blue, UV/FEELS/WBGT → orange, WIND/BATT → neutral (the
+    // battery only turns orange when it is low, which the sketch doesn't model;
+    // WBGT is drawn orange because the sketch stands in for a notable reading,
+    // and below the CAUTION band the real pill takes the secondary accent).
     function badgeKind(v) {
-      if (v === 4 || v === 1) return 'orange';
+      if (v === 4 || v === 1 || v === 10) return 'orange';
       if (v === 2 || v === 9) return 'wind';
       return 'blue';
     }
