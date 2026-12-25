@@ -47,9 +47,9 @@ dense overlay, and the face stripped back.
 
 **Two captions to get right:**
 
-- **`05-rain-alert` has no rain-chance pill, deliberately.** The face suppresses
-  the rain-chance badge while a rain alert is up (`clock_zone.c`) rather than
-  saying the same thing twice. It is not a dropped setting.
+- **`05-rain-alert` predates the rain-chance pill staying up.** When it was
+  captured the face hid that badge during a rain alert; it now shows both, so
+  the shot needs retaking before it is used to caption the current face.
 - **`03-face-minimal` does not show the XL clock.** The custom XL numeral
   promotion is real, but measured across all six PNGs the clock in that shot is
   the same tier as in `01-face-default`. Switching off both complication slots,

@@ -47,7 +47,8 @@ gate the weather badges obey (a stale forecast says nothing about your charge).
 The bottom row reads `UPDATED 5M AGO`, and is configurable: **always** /
 **only when stale** / **off**. An imminent-rain alert takes the row over in
 every mode, alternating `RAIN IN 15M` (orange) ⇄ `UPDATED 5M AGO` (muted) —
-even when the row is switched off.
+even when the row is switched off. A **rain chance** badge stays up beside it:
+the alert says when, the badge says how likely.
 
 ## Nudge it
 
