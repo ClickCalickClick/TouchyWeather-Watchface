@@ -35,7 +35,13 @@ void weather_data_init_mock(void) {
   strncpy(s_data.sunrise, "6:14 AM", sizeof(s_data.sunrise));
   strncpy(s_data.sunset, "7:45 PM", sizeof(s_data.sunset));
   strncpy(s_data.location_name, "San Francisco", sizeof(s_data.location_name));
-  s_data.rain_alert_min = 15;
+  // -1, NOT a live alert. This struct is what the face draws before the first
+  // payload lands, and mock data must never assert a WEATHER EVENT: an alert
+  // here is indistinguishable from a real one to everything downstream, and
+  // face_state.c's rain auto-peek duly fired on it at every launch, throwing
+  // the hourly page up unasked. Placeholder readings are fine; placeholder
+  // alerts are not.
+  s_data.rain_alert_min = -1;
   s_data.units = UNITS_IMPERIAL;
   s_data.last_updated = 0;
   s_data.valid = true;

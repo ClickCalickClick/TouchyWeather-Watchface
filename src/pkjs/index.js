@@ -499,7 +499,7 @@ function fetchWeather(lat, lon) {
 // Fetch dedupe: `ready` and the C side's 750ms sentinel can both fire at
 // launch; the in-flight guard absorbs whichever arrives second, and
 // lastFetchAt lets `ready` skip when data is fresh (the app's pattern).
-var FETCH_FRESH_MS = 15 * 60 * 1000;      // matches comm.c LAUNCH_REFRESH_SECS
+var FETCH_FRESH_MS = 30 * 60 * 1000;      // matches comm.c LAUNCH_REFRESH_SECS
 var FETCH_IN_FLIGHT_MS = 20000;           // xhr timeout is 15s; self-heals
 var fetchStartedAt = 0;
 

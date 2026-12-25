@@ -26,6 +26,12 @@ to drop entries.
 
 Bump `package.json`'s `version` to match the top entry when you add one.
 
+## 1.5.1
+
+- Hourly page no longer pops up.
+- Weather survives app switches.
+- Far fewer weather refreshes.
+
 ## 1.5.0
 
 - New: heat stress reading.
