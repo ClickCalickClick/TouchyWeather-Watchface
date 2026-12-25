@@ -41,7 +41,7 @@ static void (*s_mark_dirty)(void) = NULL;
 // "no rain" and any standing alert reads as a fresh edge. It used to be seeded
 // only as a side effect of comm_load_cache firing the update callback, which
 // meant it was NOT seeded on exactly the launches where the cache was missing:
-// the struct still held weather_data_init_mock()'s placeholder alert, and the
+// the struct then held a placeholder alert, and the
 // settings dict PKJS re-pushes on every launch tripped the edge against it.
 static int s_last_rain_alert = -1;
 

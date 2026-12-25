@@ -13,7 +13,7 @@ void comm_init(void);
 void comm_deinit(void);
 
 // Load the cached WeatherData blob. Call BEFORE the first draw so units and
-// values don't flash from mock to real (the app's units-flash fix).
+// values don't flash from the no-data state to real.
 void comm_load_cache(void);
 
 // Ask PKJS for a fetch (sends the LastUpdated=1 sentinel + ClockIs24h).

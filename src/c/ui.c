@@ -191,6 +191,33 @@ void ui_draw_card_header_with_icon(GContext *ctx, GRect bounds,
       GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft, NULL);
 }
 
+void ui_draw_awaiting_data(GContext *ctx, GRect band) {
+  GFont tf = ui_font_header();
+  GFont sf = ui_font_caption();
+  const char *title = "NO DATA YET";
+  // Word-wrapped rather than sized per class: this is within a pixel or two of
+  // the usable width on the 144 classes, and the bands have room for two lines.
+  const char *sub = "WAITING FOR PHONE";
+
+  const int usable = band.size.w - 2 * UI_MARGIN_X;
+  const int x = band.origin.x + UI_MARGIN_X;
+  GSize ts = graphics_text_layout_get_content_size(title, tf,
+      GRect(0, 0, usable, 40), GTextOverflowModeWordWrap, GTextAlignmentCenter);
+  GSize ss = graphics_text_layout_get_content_size(sub, sf,
+      GRect(0, 0, usable, 60), GTextOverflowModeWordWrap, GTextAlignmentCenter);
+
+  const int gap = 4;
+  int y = band.origin.y + (band.size.h - (ts.h + gap + ss.h)) / 2;
+  if (y < band.origin.y) y = band.origin.y;
+
+  graphics_context_set_text_color(ctx, theme_fg());
+  graphics_draw_text(ctx, title, tf, GRect(x, y, usable, ts.h + 4),
+                     GTextOverflowModeWordWrap, GTextAlignmentCenter, NULL);
+  graphics_context_set_text_color(ctx, theme_secondary());
+  graphics_draw_text(ctx, sub, sf, GRect(x, y + ts.h + gap, usable, ss.h + 4),
+                     GTextOverflowModeWordWrap, GTextAlignmentCenter, NULL);
+}
+
 void ui_draw_dotted_hline(GContext *ctx, int x1, int x2, int y, GColor color) {
   graphics_context_set_stroke_color(ctx, color);
   graphics_context_set_stroke_width(ctx, 2);

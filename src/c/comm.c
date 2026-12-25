@@ -16,7 +16,7 @@ static CommUpdateCb s_update_cb = NULL;
 // wrote the first 256 bytes and RETURNED 256, and the return value was
 // discarded. Every launch then measured 256 against 448, correctly rejected the
 // blob, and set valid=false. So the face had no cache at all: it started from
-// weather_data_init_mock() every time, refetched on every launch because
+// placeholder data every time, refetched on every launch because
 // last_updated was always 0, and ran the rain-alert edge detector against the
 // mock's data. Anything that writes a struct here must check the return.
 //
@@ -386,7 +386,7 @@ static void prv_outbox_failed(DictionaryIterator *iter, AppMessageResult reason,
 void comm_check_staleness(void) {
   WeatherData *d = weather_data_get();
   if (prv_secs_since(s_last_request) < REQUEST_COOLDOWN_SECS) return;
-  if (!d->valid || d->last_updated == 0 ||
+  if (!weather_data_has_reading() ||
       prv_secs_since(d->last_updated) > STALE_REFETCH_SECS) {
     comm_request_refresh();
   }
@@ -398,14 +398,14 @@ void comm_check_staleness(void) {
 // data is fresh and only flag staleness when it matters.
 bool comm_data_is_stale(void) {
   WeatherData *d = weather_data_get();
-  if (!d->valid || d->last_updated == 0) return true;
+  if (!weather_data_has_reading()) return true;
   return prv_secs_since(d->last_updated) > STALE_REFETCH_SECS;
 }
 
 static void prv_initial_refresh(void *ctx) {
   (void)ctx;
   WeatherData *d = weather_data_get();
-  if (d->valid && d->last_updated != 0 &&
+  if (weather_data_has_reading() &&
       prv_secs_since(d->last_updated) < LAUNCH_REFRESH_SECS) {
     return;  // cache fresh enough
   }
@@ -440,7 +440,7 @@ void comm_load_cache(void) {
       // a layout change. The struct is already part-overwritten; the only safe
       // state left is the honest empty one.
       prv_cache_delete();
-      weather_data_init_mock();
+      weather_data_init_empty();
       return;
     }
     dst += n;

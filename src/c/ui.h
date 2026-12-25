@@ -102,6 +102,10 @@ bool ui_draw_auto_banner(GContext *ctx, GRect bounds,
                          uint32_t last_updated_secs,
                          uint32_t frame);
 
+// "NO DATA YET / WAITING FOR PHONE", centered in `band`. Stands in for any page
+// while weather_data_has_reading() is false.
+void ui_draw_awaiting_data(GContext *ctx, GRect band);
+
 // Centered uppercase header label. GOTHIC_18_BOLD across all cards.
 void ui_draw_header(GContext *ctx, GRect bounds, const char *text,
                     GColor color, int y);

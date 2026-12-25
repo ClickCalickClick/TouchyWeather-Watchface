@@ -148,6 +148,12 @@ Single full-screen Layer; `main.c`'s update proc dispatches on
   PHONE's clock and `now` is the WATCH's, and plain unsigned subtraction turns a
   one-second lead into 4.29 billion — which reads as "ancient" and refetches on
   every launch. Both `prv_format_ago` copies already guard this.
+- `weather_data.c` — the one `WeatherData`. It starts empty, never with sample
+  values, and nothing may draw a field while `weather_data_has_reading()` is
+  false (a zeroed struct reads as 0°, sunny, AQI "GOOD"). `main.c` guards every
+  peek page and the overlay in one place; `clock_zone.c` guards the resting
+  face (weather row, slots, compact line). To see that state, launch a wiped
+  emulator with location refused.
 - `settings.c` — face settings. Big Mode is GONE (v1.3): the flow layout
   already grows the type as slots are switched off, which is what it was for.
   Retired persist keys are deleted at init (24 battery glyph, 26 Big Mode).

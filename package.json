@@ -18,6 +18,42 @@
       "configurable",
       "health"
     ],
+    "usesPermissions": [
+      {
+        "name": "Location",
+        "reason": "To show the weather where you are",
+        "required": true
+      },
+      {
+        "name": "Internet",
+        "parameters": { "domains": ["api.open-meteo.com"] },
+        "reason": "To get the forecast",
+        "required": true
+      },
+      {
+        "name": "Internet",
+        "parameters": { "domains": ["air-quality-api.open-meteo.com"] },
+        "reason": "To show air quality",
+        "required": false
+      },
+      {
+        "name": "Internet",
+        "parameters": { "domains": ["api.bigdatacloud.net"] },
+        "reason": "To show the name of your town",
+        "required": false
+      },
+      {
+        "name": "Internet",
+        "parameters": { "domains": ["touchyweather-radar-proxy.vercel.app"] },
+        "reason": "For anonymous usage counts",
+        "required": false
+      },
+      {
+        "name": "Health",
+        "reason": "To show your step count on the face",
+        "required": false
+      }
+    ],
     "targetPlatforms": [
       "basalt",
       "chalk",
